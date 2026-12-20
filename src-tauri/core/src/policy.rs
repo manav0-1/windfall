@@ -25,7 +25,13 @@ pub enum Hazard {
 }
 
 pub fn assess(screen_text: &str, action: &Action, operator_approved: bool) -> Hazard {
-    if operator_approved || action.is_terminal() || matches!(action, Action::Wait { .. } | Action::Scroll { .. } | Action::FocusWindow { .. }) {
+    if operator_approved
+        || action.is_terminal()
+        || matches!(
+            action,
+            Action::Wait { .. } | Action::Scroll { .. } | Action::FocusWindow { .. }
+        )
+    {
         return Hazard::None;
     }
     let lower = screen_text.to_lowercase();
@@ -53,14 +59,32 @@ mod tests {
 
     #[test]
     fn flags_hazardous_screens_until_approved() {
-        let click = Action::Click { x: 1, y: 2, target: None };
-        assert_eq!(assess("Shopping cart - Place Order", &click, false),
-            Hazard::NeedsConfirmation("The screen shows a purchase; confirm before Windfall acts.".into()));
-        assert_eq!(assess("Shopping cart - Place Order", &click, true), Hazard::None);
+        let click = Action::Click {
+            x: 1,
+            y: 2,
+            target: None,
+        };
+        assert_eq!(
+            assess("Shopping cart - Place Order", &click, false),
+            Hazard::NeedsConfirmation(
+                "The screen shows a purchase; confirm before Windfall acts.".into()
+            )
+        );
+        assert_eq!(
+            assess("Shopping cart - Place Order", &click, true),
+            Hazard::None
+        );
         assert_eq!(assess("Notepad", &click, false), Hazard::None);
-        let del = Action::KeyChord { keys: vec!["Shift".into(), "Delete".into()] };
-        assert!(matches!(assess("File Explorer", &del, false), Hazard::NeedsConfirmation(_)));
-        let done = Action::Done { summary: "x".into() };
+        let del = Action::KeyChord {
+            keys: vec!["Shift".into(), "Delete".into()],
+        };
+        assert!(matches!(
+            assess("File Explorer", &del, false),
+            Hazard::NeedsConfirmation(_)
+        ));
+        let done = Action::Done {
+            summary: "x".into(),
+        };
         assert_eq!(assess("Place Order", &done, false), Hazard::None);
     }
 }

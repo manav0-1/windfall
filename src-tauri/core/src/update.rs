@@ -18,7 +18,10 @@ pub enum UpdateCheck {
 
 pub fn check(current_version: &str, manifest: &ReleaseManifest) -> Result<UpdateCheck, String> {
     if parse_version(&manifest.version).is_none() {
-        return Err(format!("manifest version \"{}\" is not a version", manifest.version));
+        return Err(format!(
+            "manifest version \"{}\" is not a version",
+            manifest.version
+        ));
     }
     if manifest.url.trim().is_empty() || !manifest.url.starts_with("https://") {
         return Err("update URL must use https".into());
@@ -60,8 +63,8 @@ pub fn verify_download(manifest: &ReleaseManifest, bytes: &[u8]) -> Result<(), S
 
 /// Reads the update feed published by the release workflow (`windfall-update.json`).
 pub fn parse_feed(raw: &str) -> Result<ReleaseManifest, String> {
-    let manifest: ReleaseManifest = serde_json::from_str(raw)
-        .map_err(|e| format!("update feed is not valid JSON: {e}"))?;
+    let manifest: ReleaseManifest =
+        serde_json::from_str(raw).map_err(|e| format!("update feed is not valid JSON: {e}"))?;
     check("0.0.0", &manifest)?;
     Ok(manifest)
 }
@@ -86,7 +89,10 @@ pub fn record_update(
             if !record.previous_installer.trim().is_empty()
                 && std::path::Path::new(record.previous_installer.trim()).exists() =>
         {
-            (record.previous_version.clone(), record.previous_installer.clone())
+            (
+                record.previous_version.clone(),
+                record.previous_installer.clone(),
+            )
         }
         _ => (current_version.to_string(), current_installer.to_string()),
     };
@@ -119,7 +125,10 @@ fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next()?.parse().ok()?;
     let patch_text = parts.next()?;
-    let patch_num: String = patch_text.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let patch_num: String = patch_text
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
     let patch = patch_num.parse().ok()?;
     Some((major, minor, patch))
 }
@@ -141,7 +150,10 @@ mod tests {
     fn compares_versions_and_verifies_downloads() {
         let bytes = b"installer-bytes";
         let newer = manifest("0.2.0", bytes);
-        assert_eq!(check("0.1.0", &newer), Ok(UpdateCheck::Available(newer.clone())));
+        assert_eq!(
+            check("0.1.0", &newer),
+            Ok(UpdateCheck::Available(newer.clone()))
+        );
         assert_eq!(check("0.2.0", &newer), Ok(UpdateCheck::UpToDate));
         assert_eq!(check("0.3.0", &newer), Ok(UpdateCheck::UpToDate));
         assert!(verify_download(&newer, bytes).is_ok());

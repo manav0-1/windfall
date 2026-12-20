@@ -56,7 +56,9 @@ impl Journal {
 
 pub fn describe(action: &Action) -> String {
     match action {
-        Action::Click { x, y, target } => format!("click ({x},{y}) {}", target.as_deref().unwrap_or("")),
+        Action::Click { x, y, target } => {
+            format!("click ({x},{y}) {}", target.as_deref().unwrap_or(""))
+        }
         Action::DoubleClick { x, y, target } => {
             format!("doubleClick ({x},{y}) {}", target.as_deref().unwrap_or(""))
         }
@@ -82,7 +84,9 @@ mod tests {
         let mut journal = Journal::new();
         journal.push(
             1,
-            &Action::Type { text: "password: hunter2".into() },
+            &Action::Type {
+                text: "password: hunter2".into(),
+            },
             "typed sk-abcdefghijkl",
             1000,
         );

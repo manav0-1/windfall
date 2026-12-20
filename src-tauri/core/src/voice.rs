@@ -17,7 +17,11 @@ pub const MAX_PTT_MS: u64 = 60_000;
 pub const SAMPLE_RATE: u32 = 16_000;
 pub const SPEECH_RMS_THRESHOLD: f64 = 120.0;
 
-pub fn accept_transcript(raw: &str, duration_ms: u64, on_device: bool) -> Result<Transcript, String> {
+pub fn accept_transcript(
+    raw: &str,
+    duration_ms: u64,
+    on_device: bool,
+) -> Result<Transcript, String> {
     if duration_ms > MAX_PTT_MS {
         return Err("recording was longer than 60 seconds".into());
     }
@@ -25,7 +29,11 @@ pub fn accept_transcript(raw: &str, duration_ms: u64, on_device: bool) -> Result
     if text.chars().count() < MIN_TRANSCRIPT_CHARS {
         return Err("no speech was recognized".into());
     }
-    Ok(Transcript { text, duration_ms, on_device })
+    Ok(Transcript {
+        text,
+        duration_ms,
+        on_device,
+    })
 }
 
 pub fn rms(samples: &[i16]) -> f64 {
@@ -77,13 +85,24 @@ mod tests {
     #[test]
     fn writes_valid_wav_header_and_detects_speech() {
         let silence = vec![0i16; 160];
-        let speech: Vec<i16> = (0..160).map(|i| if i % 2 == 0 { 4000 } else { -4000 }).collect();
+        let speech: Vec<i16> = (0..160)
+            .map(|i| if i % 2 == 0 { 4000 } else { -4000 })
+            .collect();
         let wav = wav_bytes(&speech, SAMPLE_RATE);
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(wav.len(), 44 + speech.len() * 2);
-        assert_eq!(u32::from_le_bytes(wav[4..8].try_into().unwrap()) as usize, 36 + speech.len() * 2);
-        assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), SAMPLE_RATE);
-        assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize, speech.len() * 2);
+        assert_eq!(
+            u32::from_le_bytes(wav[4..8].try_into().unwrap()) as usize,
+            36 + speech.len() * 2
+        );
+        assert_eq!(
+            u32::from_le_bytes(wav[24..28].try_into().unwrap()),
+            SAMPLE_RATE
+        );
+        assert_eq!(
+            u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize,
+            speech.len() * 2
+        );
         assert!(!has_speech(&silence));
         assert!(has_speech(&speech));
     }

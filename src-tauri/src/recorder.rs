@@ -6,6 +6,7 @@ use windfall_core::voice::Transcript;
 
 #[cfg(windows)]
 mod imp {
+    #![allow(clippy::upper_case_acronyms)]
     use super::Transcript;
     use std::os::windows::process::CommandExt;
     use std::ptr;
@@ -87,9 +88,7 @@ mod imp {
             cbSize: 0,
         });
         let mut handle: usize = 0;
-        let status = unsafe {
-            waveInOpen(&mut handle, 0xFFFF_FFFF, &*format, 0, 0, 0)
-        };
+        let status = unsafe { waveInOpen(&mut handle, 0xFFFF_FFFF, &*format, 0, 0, 0) };
         if status != 0 {
             return Err(format!(
                 "microphone unavailable or access denied (waveInOpen error {status})"
@@ -122,7 +121,13 @@ mod imp {
             }
             return Err("could not start microphone capture".into());
         }
-        *slot = Some(Active { handle, _format: format, header, buffer, started: Instant::now() });
+        *slot = Some(Active {
+            handle,
+            _format: format,
+            header,
+            buffer,
+            started: Instant::now(),
+        });
         Ok(())
     }
 
@@ -141,7 +146,11 @@ mod imp {
         let samples = active.buffer[..recorded.min(MAX_SAMPLES)].to_vec();
         let duration_ms = active.started.elapsed().as_millis() as u64;
         unsafe {
-            waveInUnprepareHeader(active.handle, &*active.header as *const WAVEHDR as *mut WAVEHDR, header_size);
+            waveInUnprepareHeader(
+                active.handle,
+                &*active.header as *const WAVEHDR as *mut WAVEHDR,
+                header_size,
+            );
             waveInClose(active.handle);
         }
         Ok((samples, duration_ms))

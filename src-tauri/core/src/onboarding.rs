@@ -44,7 +44,12 @@ pub fn evaluate(input: &OnboardingInput) -> OnboardingReport {
         required,
     };
     let steps = vec![
-        step("webview2", "WebView2 runtime installed", input.webview2_available, true),
+        step(
+            "webview2",
+            "WebView2 runtime installed",
+            input.webview2_available,
+            true,
+        ),
         step(
             "provider-key",
             "Model provider key saved",
@@ -52,13 +57,43 @@ pub fn evaluate(input: &OnboardingInput) -> OnboardingReport {
             input.provider_needs_key,
         ),
         step("model", "Model name set", input.model_configured, true),
-        step("provider-test", "Provider answered a test request", input.provider_tested_ok, false),
-        step("panic", "Panic shortcut registered", input.panic_shortcut_active, true),
-        step("push-to-talk", "Push-to-talk key registered", input.push_to_talk_registered, true),
-        step("shortcut-conflict", "Shortcut keys do not conflict", input.shortcut_conflict_free, true),
+        step(
+            "provider-test",
+            "Provider answered a test request",
+            input.provider_tested_ok,
+            false,
+        ),
+        step(
+            "panic",
+            "Panic shortcut registered",
+            input.panic_shortcut_active,
+            true,
+        ),
+        step(
+            "push-to-talk",
+            "Push-to-talk key registered",
+            input.push_to_talk_registered,
+            true,
+        ),
+        step(
+            "shortcut-conflict",
+            "Shortcut keys do not conflict",
+            input.shortcut_conflict_free,
+            true,
+        ),
         step("mic", "Microphone available", input.mic_available, true),
-        step("mic-permission", "Microphone access allowed", input.mic_permission_ok, true),
-        step("screen", "Screen capture works", input.screen_capture_ok, true),
+        step(
+            "mic-permission",
+            "Microphone access allowed",
+            input.mic_permission_ok,
+            true,
+        ),
+        step(
+            "screen",
+            "Screen capture works",
+            input.screen_capture_ok,
+            true,
+        ),
     ];
     let ready = steps.iter().all(|s| s.ok || !s.required);
     OnboardingReport { steps, ready }
@@ -91,7 +126,7 @@ mod tests {
         missing.mic_available = false;
         let report = evaluate(&missing);
         assert!(!report.ready);
-        assert_eq!(report.steps.iter().find(|s| s.id == "mic").unwrap().ok, false);
+        assert!(!report.steps.iter().find(|s| s.id == "mic").unwrap().ok);
         let mut ollama = ok_input();
         ollama.provider_needs_key = false;
         ollama.has_provider_key = false;
@@ -125,7 +160,11 @@ mod tests {
         untested.provider_tested_ok = false;
         let report = evaluate(&untested);
         assert!(report.ready);
-        let step = report.steps.iter().find(|s| s.id == "provider-test").unwrap();
+        let step = report
+            .steps
+            .iter()
+            .find(|s| s.id == "provider-test")
+            .unwrap();
         assert!(!step.ok && !step.required);
     }
 }

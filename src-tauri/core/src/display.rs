@@ -17,7 +17,12 @@ pub struct Rect {
 
 impl Rect {
     pub const fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
-        Rect { x, y, width, height }
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     pub fn is_valid(&self) -> bool {
@@ -114,7 +119,10 @@ impl DisplayLayout {
         for monitor in &monitors[1..] {
             virtual_desktop = virtual_desktop.union(&monitor.bounds);
         }
-        Ok(DisplayLayout { monitors, virtual_desktop })
+        Ok(DisplayLayout {
+            monitors,
+            virtual_desktop,
+        })
     }
 
     pub fn primary(&self) -> Option<&Monitor> {
@@ -149,20 +157,11 @@ pub struct DisplayObservation {
     pub window: Option<Rect>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SmokeExpectation {
     pub expected_monitors: Option<usize>,
     pub expected_primary_scale_percent: Option<u32>,
-}
-
-impl Default for SmokeExpectation {
-    fn default() -> Self {
-        SmokeExpectation {
-            expected_monitors: None,
-            expected_primary_scale_percent: None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,7 +209,11 @@ impl DisplayProbe {
     pub fn summary_lines(&self) -> Vec<String> {
         let vd = self.layout.virtual_desktop;
         vec![
-            format!("os: {} (build {})", windows_release(self.os_build), self.os_build),
+            format!(
+                "os: {} (build {})",
+                windows_release(self.os_build),
+                self.os_build
+            ),
             format!("dpi: {}", self.dpi_awareness),
             format!("displays: {}", self.layout.monitor_label()),
             format!(
@@ -221,7 +224,11 @@ impl DisplayProbe {
     }
 }
 
-pub fn capture_covers_desktop(layout: &DisplayLayout, capture_width: i32, capture_height: i32) -> bool {
+pub fn capture_covers_desktop(
+    layout: &DisplayLayout,
+    capture_width: i32,
+    capture_height: i32,
+) -> bool {
     let vd = layout.virtual_desktop;
     vd.is_valid() && capture_width == vd.width && capture_height == vd.height
 }
@@ -331,7 +338,14 @@ pub fn smoke_report(
             let ok = capture == vd;
             let detail = format!(
                 "capture {}x{} at ({}, {}) vs virtual desktop {}x{} at ({}, {})",
-                capture.width, capture.height, capture.x, capture.y, vd.width, vd.height, vd.x, vd.y
+                capture.width,
+                capture.height,
+                capture.x,
+                capture.y,
+                vd.width,
+                vd.height,
+                vd.x,
+                vd.y
             );
             (ok, detail)
         }
@@ -398,18 +412,16 @@ mod tests {
 
     #[test]
     fn keeps_virtual_desktop_in_physical_pixels_across_scales() {
-        let single = DisplayLayout::from_monitors(vec![monitor(
-            "DISPLAY1", 0, 0, 2880, 1620, 150, true,
-        )])
-        .unwrap();
+        let single =
+            DisplayLayout::from_monitors(vec![monitor("DISPLAY1", 0, 0, 2880, 1620, 150, true)])
+                .unwrap();
         assert_eq!(single.virtual_desktop, Rect::new(0, 0, 2880, 1620));
         assert_eq!(single.monitors[0].logical_width(), 1920);
         assert_eq!(single.monitors[0].logical_height(), 1080);
 
-        let at_100 = DisplayLayout::from_monitors(vec![monitor(
-            "DISPLAY1", 0, 0, 1920, 1080, 100, true,
-        )])
-        .unwrap();
+        let at_100 =
+            DisplayLayout::from_monitors(vec![monitor("DISPLAY1", 0, 0, 1920, 1080, 100, true)])
+                .unwrap();
         assert_eq!(at_100.virtual_desktop, Rect::new(0, 0, 1920, 1080));
         assert_eq!(at_100.monitors[0].logical_width(), 1920);
     }
@@ -459,10 +471,9 @@ mod tests {
 
     #[test]
     fn single_monitor_100_percent_run_passes() {
-        let layout = DisplayLayout::from_monitors(vec![monitor(
-            "DISPLAY1", 0, 0, 1920, 1080, 100, true,
-        )])
-        .unwrap();
+        let layout =
+            DisplayLayout::from_monitors(vec![monitor("DISPLAY1", 0, 0, 1920, 1080, 100, true)])
+                .unwrap();
         let observation = DisplayObservation {
             os_build: 19045,
             dpi_awareness: "per-monitor-v2".into(),
@@ -504,10 +515,9 @@ mod tests {
 
     #[test]
     fn fails_when_expectations_do_not_match_the_machine() {
-        let layout = DisplayLayout::from_monitors(vec![monitor(
-            "DISPLAY1", 0, 0, 1920, 1080, 100, true,
-        )])
-        .unwrap();
+        let layout =
+            DisplayLayout::from_monitors(vec![monitor("DISPLAY1", 0, 0, 1920, 1080, 100, true)])
+                .unwrap();
         let observation = DisplayObservation {
             os_build: 17134,
             dpi_awareness: "unaware".into(),

@@ -118,7 +118,11 @@ pub fn build_http_request(req: &ModelRequest) -> Result<HttpRequest, String> {
                     {"role": "user", "content": content}
                 ]
             });
-            Ok(HttpRequest { url: format!("{base}/chat/completions"), headers, body: body.to_string() })
+            Ok(HttpRequest {
+                url: format!("{base}/chat/completions"),
+                headers,
+                body: body.to_string(),
+            })
         }
         ProviderKind::Anthropic => {
             let base = trim_base(req.base_url.as_deref(), "https://api.anthropic.com/v1");
@@ -126,7 +130,10 @@ pub fn build_http_request(req: &ModelRequest) -> Result<HttpRequest, String> {
             headers.insert("anthropic-version".into(), "2023-06-01".into());
             let mut content = vec![serde_json::json!({"type": "text", "text": req.user})];
             if let Some(image) = &req.image_base64 {
-                let data = image.split_once("base64,").map(|(_, rest)| rest).unwrap_or(image);
+                let data = image
+                    .split_once("base64,")
+                    .map(|(_, rest)| rest)
+                    .unwrap_or(image);
                 content.push(serde_json::json!({
                     "type": "image",
                     "source": {"type": "base64", "media_type": "image/png", "data": data}
@@ -138,14 +145,24 @@ pub fn build_http_request(req: &ModelRequest) -> Result<HttpRequest, String> {
                 "system": req.system,
                 "messages": [{"role": "user", "content": content}]
             });
-            Ok(HttpRequest { url: format!("{base}/messages"), headers, body: body.to_string() })
+            Ok(HttpRequest {
+                url: format!("{base}/messages"),
+                headers,
+                body: body.to_string(),
+            })
         }
         ProviderKind::Gemini => {
-            let base = trim_base(req.base_url.as_deref(), "https://generativelanguage.googleapis.com/v1beta");
+            let base = trim_base(
+                req.base_url.as_deref(),
+                "https://generativelanguage.googleapis.com/v1beta",
+            );
             headers.insert("x-goog-api-key".into(), key.unwrap_or("").into());
             let mut parts = vec![serde_json::json!({"text": req.user})];
             if let Some(image) = &req.image_base64 {
-                let data = image.split_once("base64,").map(|(_, rest)| rest).unwrap_or(image);
+                let data = image
+                    .split_once("base64,")
+                    .map(|(_, rest)| rest)
+                    .unwrap_or(image);
                 parts.push(serde_json::json!({
                     "inline_data": {"mime_type": "image/png", "data": data}
                 }));
@@ -167,7 +184,11 @@ pub fn build_http_request(req: &ModelRequest) -> Result<HttpRequest, String> {
 pub fn extract_reply_text(provider: ProviderKind, body: &str) -> Result<String, String> {
     let value: serde_json::Value =
         serde_json::from_str(body).map_err(|_| "provider reply was not JSON".to_string())?;
-    if let Some(message) = value.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
+    if let Some(message) = value
+        .get("error")
+        .and_then(|e| e.get("message"))
+        .and_then(|m| m.as_str())
+    {
         return Err(format!("provider error: {message}"));
     }
     let text = match provider {
@@ -222,9 +243,14 @@ mod tests {
         assert_eq!(anthropic.url, "https://api.anthropic.com/v1/messages");
         assert_eq!(anthropic.headers["x-api-key"], "k");
         let gemini = build_http_request(&base(ProviderKind::Gemini, Some("g"))).unwrap();
-        assert!(gemini.url.ends_with("/models/gemini-2.5-flash:generateContent"));
+        assert!(gemini
+            .url
+            .ends_with("/models/gemini-2.5-flash:generateContent"));
         let openrouter = build_http_request(&base(ProviderKind::Openrouter, Some("o"))).unwrap();
-        assert_eq!(openrouter.url, "https://openrouter.ai/api/v1/chat/completions");
+        assert_eq!(
+            openrouter.url,
+            "https://openrouter.ai/api/v1/chat/completions"
+        );
         let ollama = build_http_request(&base(ProviderKind::Ollama, None)).unwrap();
         assert_eq!(ollama.url, "http://localhost:11434/v1/chat/completions");
         assert!(!ollama.headers.contains_key("Authorization"));
@@ -238,13 +264,18 @@ mod tests {
         req.image_base64 = Some("iVBORw0KGgo=".into());
         let http = build_http_request(&req).unwrap();
         let body: serde_json::Value = serde_json::from_str(&http.body).unwrap();
-        assert_eq!(body["contents"][0]["parts"][1]["inline_data"]["data"], "iVBORw0KGgo=");
+        assert_eq!(
+            body["contents"][0]["parts"][1]["inline_data"]["data"],
+            "iVBORw0KGgo="
+        );
     }
 
     #[test]
     fn parses_replies_from_each_provider() {
-        let openai = r#"{"choices":[{"message":{"content":"{\"action\":\"done\",\"summary\":\"ok\"}"}}]}"#;
-        let anthropic = r#"{"content":[{"type":"text","text":"{\"action\":\"done\",\"summary\":\"ok\"}"}]}"#;
+        let openai =
+            r#"{"choices":[{"message":{"content":"{\"action\":\"done\",\"summary\":\"ok\"}"}}]}"#;
+        let anthropic =
+            r#"{"content":[{"type":"text","text":"{\"action\":\"done\",\"summary\":\"ok\"}"}]}"#;
         let gemini = r#"{"candidates":[{"content":{"parts":[{"text":"{\"action\":\"done\",\"summary\":\"ok\"}"}]}}]}"#;
         for (provider, body) in [
             (ProviderKind::Openai, openai),
@@ -254,9 +285,16 @@ mod tests {
             (ProviderKind::Gemini, gemini),
         ] {
             let action = parse_model_action(provider, body, 100, 100).unwrap();
-            assert_eq!(action, Action::Done { summary: "ok".into() });
+            assert_eq!(
+                action,
+                Action::Done {
+                    summary: "ok".into()
+                }
+            );
         }
         let error = r#"{"error":{"message":"bad key"}}"#;
-        assert!(extract_reply_text(ProviderKind::Openai, error).unwrap_err().contains("bad key"));
+        assert!(extract_reply_text(ProviderKind::Openai, error)
+            .unwrap_err()
+            .contains("bad key"));
     }
 }

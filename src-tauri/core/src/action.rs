@@ -81,8 +81,7 @@ impl Action {
         if cleaned.is_empty() {
             return Err(ActionError::Empty);
         }
-        let value: serde_json::Value =
-            parse_first_object(cleaned).ok_or(ActionError::NotJson)?;
+        let value: serde_json::Value = parse_first_object(cleaned).ok_or(ActionError::NotJson)?;
         let action = match value.get("action").and_then(|v| v.as_str()) {
             Some(name) => name.to_string(),
             None => return Err(ActionError::NotJson),
@@ -143,13 +142,17 @@ impl Action {
         match self {
             Action::Click { x, y, .. } => format!("click:{x},{y}"),
             Action::DoubleClick { x, y, .. } => format!("doubleClick:{x},{y}"),
-            Action::Type { text } => format!("type:{}", &text.chars().take(40).collect::<String>()),
+            Action::Type { text } => format!("type:{}", text.chars().take(40).collect::<String>()),
             Action::KeyChord { keys } => format!("keyChord:{}", keys.join("+")),
             Action::Scroll { dx, dy } => format!("scroll:{dx},{dy}"),
             Action::FocusWindow { title } => format!("focusWindow:{title}"),
             Action::Wait { ms } => format!("wait:{ms}"),
-            Action::Done { summary } => format!("done:{}", &summary.chars().take(40).collect::<String>()),
-            Action::Ask { question } => format!("ask:{}", &question.chars().take(40).collect::<String>()),
+            Action::Done { summary } => {
+                format!("done:{}", summary.chars().take(40).collect::<String>())
+            }
+            Action::Ask { question } => {
+                format!("ask:{}", question.chars().take(40).collect::<String>())
+            }
         }
     }
 
@@ -210,18 +213,32 @@ mod tests {
 
     #[test]
     fn parses_fenced_and_plain_actions() {
-        let click = Action::parse("```json\n{\"action\":\"click\",\"x\":10,\"y\":20}\n```", 100, 100)
-            .unwrap();
-        assert_eq!(click, Action::Click { x: 10, y: 20, target: None });
-        let done = Action::parse("Sure: {\"action\":\"done\",\"summary\":\"Sent\"}", 100, 100)
-            .unwrap();
+        let click = Action::parse(
+            "```json\n{\"action\":\"click\",\"x\":10,\"y\":20}\n```",
+            100,
+            100,
+        )
+        .unwrap();
+        assert_eq!(
+            click,
+            Action::Click {
+                x: 10,
+                y: 20,
+                target: None
+            }
+        );
+        let done =
+            Action::parse("Sure: {\"action\":\"done\",\"summary\":\"Sent\"}", 100, 100).unwrap();
         assert!(done.is_terminal());
     }
 
     #[test]
     fn rejects_bad_actions_and_bounds() {
         assert_eq!(Action::parse("", 100, 100), Err(ActionError::Empty));
-        assert_eq!(Action::parse("no json here", 100, 100), Err(ActionError::NotJson));
+        assert_eq!(
+            Action::parse("no json here", 100, 100),
+            Err(ActionError::NotJson)
+        );
         assert_eq!(
             Action::parse("{\"action\":\"teleport\"}", 100, 100),
             Err(ActionError::UnknownAction("teleport".into()))
@@ -242,7 +259,11 @@ mod tests {
 
     #[test]
     fn emits_camel_case_json() {
-        let action = Action::DoubleClick { x: 1, y: 2, target: Some("Save".into()) };
+        let action = Action::DoubleClick {
+            x: 1,
+            y: 2,
+            target: Some("Save".into()),
+        };
         let value = serde_json::to_value(&action).unwrap();
         assert_eq!(value["action"], "doubleClick");
         assert_eq!(value["target"], "Save");

@@ -64,15 +64,23 @@ impl LoopGuard {
                 }
             }
             ref other => {
-                if let Hazard::NeedsConfirmation(reason) = assess(screen_text, other, operator_approved) {
-                    return Decision::Stop { reason: StopReason::Hazard, message: reason };
+                if let Hazard::NeedsConfirmation(reason) =
+                    assess(screen_text, other, operator_approved)
+                {
+                    return Decision::Stop {
+                        reason: StopReason::Hazard,
+                        message: reason,
+                    };
                 }
             }
         }
         if self.steps >= self.max_steps {
             return Decision::Stop {
                 reason: StopReason::StepLimit,
-                message: format!("Reached the {}-step limit without finishing.", self.max_steps),
+                message: format!(
+                    "Reached the {}-step limit without finishing.",
+                    self.max_steps
+                ),
             };
         }
         let signature = action.signature();
@@ -100,16 +108,42 @@ mod tests {
     #[test]
     fn runs_until_done_and_stops_on_limit() {
         let mut guard = LoopGuard::new(3);
-        let click = Action::Click { x: 1, y: 2, target: None };
+        let click = Action::Click {
+            x: 1,
+            y: 2,
+            target: None,
+        };
         for x in 1..=3 {
-            let action = Action::Click { x, y: 2, target: None };
-            assert!(matches!(guard.decide(action, "", false, false), Decision::Act(_)));
+            let action = Action::Click {
+                x,
+                y: 2,
+                target: None,
+            };
+            assert!(matches!(
+                guard.decide(action, "", false, false),
+                Decision::Act(_)
+            ));
         }
         let stop = guard.decide(click, "", false, false);
-        assert!(matches!(stop, Decision::Stop { reason: StopReason::StepLimit, .. }));
+        assert!(matches!(
+            stop,
+            Decision::Stop {
+                reason: StopReason::StepLimit,
+                ..
+            }
+        ));
         assert_eq!(
-            guard.decide(Action::Done { summary: "ok".into() }, "", false, false),
-            Decision::Finish { summary: "ok".into() }
+            guard.decide(
+                Action::Done {
+                    summary: "ok".into()
+                },
+                "",
+                false,
+                false
+            ),
+            Decision::Finish {
+                summary: "ok".into()
+            }
         );
     }
 
@@ -117,20 +151,39 @@ mod tests {
     fn stops_when_stuck_cancelled_or_hazardous() {
         let mut guard = LoopGuard::new(10);
         let scroll = Action::Scroll { dx: 0, dy: -200 };
-        assert!(matches!(guard.decide(scroll.clone(), "", false, false), Decision::Act(_)));
-        assert!(matches!(guard.decide(scroll.clone(), "", false, false), Decision::Act(_)));
         assert!(matches!(
             guard.decide(scroll.clone(), "", false, false),
-            Decision::Stop { reason: StopReason::Stuck, .. }
+            Decision::Act(_)
+        ));
+        assert!(matches!(
+            guard.decide(scroll.clone(), "", false, false),
+            Decision::Act(_)
+        ));
+        assert!(matches!(
+            guard.decide(scroll.clone(), "", false, false),
+            Decision::Stop {
+                reason: StopReason::Stuck,
+                ..
+            }
         ));
         assert!(matches!(
             guard.decide(Action::Wait { ms: 100 }, "", false, true),
-            Decision::Stop { reason: StopReason::Cancelled, .. }
+            Decision::Stop {
+                reason: StopReason::Cancelled,
+                ..
+            }
         ));
-        let click = Action::Click { x: 1, y: 2, target: None };
+        let click = Action::Click {
+            x: 1,
+            y: 2,
+            target: None,
+        };
         assert!(matches!(
             guard.decide(click, "Pay now", false, false),
-            Decision::Stop { reason: StopReason::Hazard, .. }
+            Decision::Stop {
+                reason: StopReason::Hazard,
+                ..
+            }
         ));
     }
 }

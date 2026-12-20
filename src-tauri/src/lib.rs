@@ -40,10 +40,7 @@ pub struct Hotkeys {
 
 #[tauri::command]
 fn get_readiness(shortcut: tauri::State<'_, PanicShortcut>) -> Readiness {
-    Readiness::collect(
-        env!("CARGO_PKG_VERSION"),
-        shortcut.0.load(Ordering::SeqCst),
-    )
+    Readiness::collect(env!("CARGO_PKG_VERSION"), shortcut.0.load(Ordering::SeqCst))
 }
 
 fn show_main(app: &AppHandle) {
@@ -174,9 +171,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_state_flags(
-                    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED,
-                )
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
         .plugin(

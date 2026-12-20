@@ -26,7 +26,9 @@ fn redact_line(line: &str) -> String {
 
 fn redact_assignment(line: &str) -> Option<String> {
     let lower = line.to_lowercase();
-    for needle in ["password", "passwd", "api_key", "api key", "secret", "token"] {
+    for needle in [
+        "password", "passwd", "api_key", "api key", "secret", "token",
+    ] {
         let mut search_from = 0;
         while let Some(pos) = lower[search_from..].find(needle) {
             let at = search_from + pos;
@@ -70,7 +72,9 @@ fn redact_prefixed_tokens(line: &str, prefix: &str, marker: &str) -> String {
     while let Some(pos) = rest.find(prefix) {
         result.push_str(&rest[..pos]);
         let after = &rest[pos + prefix.len()..];
-        let end = after.find(|c: char| !is_token_char(c)).unwrap_or(after.len());
+        let end = after
+            .find(|c: char| !is_token_char(c))
+            .unwrap_or(after.len());
         if end >= 6 {
             result.push_str(marker);
             rest = &after[end..];
@@ -139,7 +143,10 @@ mod tests {
 
     #[test]
     fn hides_card_numbers_but_keeps_dates() {
-        assert_eq!(redact_text("card 4242 4242 4242 4242 exp 12/29"), "card [redacted card] exp 12/29");
+        assert_eq!(
+            redact_text("card 4242 4242 4242 4242 exp 12/29"),
+            "card [redacted card] exp 12/29"
+        );
         assert_eq!(redact_text("order 12345 shipped"), "order 12345 shipped");
     }
 }

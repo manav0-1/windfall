@@ -33,7 +33,10 @@ mod tests {
 
     #[test]
     fn redacts_secrets_and_limits_message() {
-        let long = format!("failed with key sk-abcdef123456 password: hunter2 {}", "x".repeat(600));
+        let long = format!(
+            "failed with key sk-abcdef123456 password: hunter2 {}",
+            "x".repeat(600)
+        );
         let report = format_crash(&long, "src/main.rs:10:5", "0.1.0");
         assert!(!report.contains("sk-abcdef123456"));
         assert!(!report.contains("hunter2"));

@@ -40,7 +40,10 @@ fn state_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn check_update(app: tauri::AppHandle, feed_url: String) -> Result<Option<ReleaseManifest>, String> {
+pub fn check_update(
+    app: tauri::AppHandle,
+    feed_url: String,
+) -> Result<Option<ReleaseManifest>, String> {
     let raw = http_get(&feed_url)?;
     let text = String::from_utf8(raw).map_err(|_| "update feed is not text".to_string())?;
     let manifest = parse_feed(&text)?;
@@ -64,7 +67,11 @@ pub fn download_update(app: tauri::AppHandle, manifest: ReleaseManifest) -> Resu
 }
 
 fn updates_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("updates");
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("updates");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -81,14 +88,23 @@ pub fn install_update(
     let dir = updates_dir(&app)?;
     let dir_canon = dir.canonicalize().map_err(|e| e.to_string())?;
     let file = std::path::Path::new(&installer_path);
-    let file_canon = file.canonicalize().map_err(|e| format!("update installer is missing: {e}"))?;
-    if !file_canon.starts_with(&dir_canon) || file.file_name().and_then(|n| n.to_str()) != Some(&installer_file_name(&manifest.version)) {
+    let file_canon = file
+        .canonicalize()
+        .map_err(|e| format!("update installer is missing: {e}"))?;
+    if !file_canon.starts_with(&dir_canon)
+        || file.file_name().and_then(|n| n.to_str())
+            != Some(&installer_file_name(&manifest.version))
+    {
         return Err("that installer was not downloaded by the updater".into());
     }
     let current = app.package_info().version.to_string();
     let previous = dir.join(installer_file_name(&current));
     if previous.exists() {
-        save_rollback_point(app.clone(), previous.to_string_lossy().to_string(), manifest.version.clone())?;
+        save_rollback_point(
+            app.clone(),
+            previous.to_string_lossy().to_string(),
+            manifest.version.clone(),
+        )?;
     }
     #[cfg(windows)]
     {
@@ -129,7 +145,12 @@ pub fn save_rollback_point(
 ) -> Result<RollbackRecord, String> {
     let existing = get_rollback(app.clone());
     let current = app.package_info().version.to_string();
-    let record = record_update(existing.as_ref(), &current, &previous_installer, &next_version);
+    let record = record_update(
+        existing.as_ref(),
+        &current,
+        &previous_installer,
+        &next_version,
+    );
     let raw = serde_json::to_string_pretty(&record).map_err(|e| e.to_string())?;
     std::fs::write(state_path(&app)?, raw).map_err(|e| e.to_string())?;
     Ok(record)

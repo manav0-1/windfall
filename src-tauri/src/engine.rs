@@ -17,7 +17,6 @@ use windfall_core::voice::Transcript;
 
 use crate::PanicShortcut;
 
-
 #[derive(Default)]
 pub struct ProviderTested(pub AtomicBool);
 
@@ -54,8 +53,8 @@ fn provider_from(settings: &Settings) -> Result<ProviderKind, String> {
 
 #[cfg(windows)]
 mod secrets {
-    use std::ptr;
     use super::windows_sys_shim::*;
+    use std::ptr;
 
     fn to_wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -69,7 +68,10 @@ mod secrets {
             Type: CRED_TYPE_GENERIC,
             TargetName: target.as_ptr() as *mut u16,
             Comment: ptr::null_mut(),
-            LastWritten: FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 },
+            LastWritten: FILETIME {
+                dwLowDateTime: 0,
+                dwHighDateTime: 0,
+            },
             CredentialBlobSize: blob.len() as u32,
             CredentialBlob: blob.as_mut_ptr(),
             Persist: CRED_PERSIST_LOCAL_MACHINE,
@@ -80,7 +82,10 @@ mod secrets {
         };
         let ok = unsafe { CredWriteW(&cred, 0) };
         if ok == 0 {
-            return Err(format!("could not save key: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "could not save key: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         blob.iter_mut().for_each(|b| *b = 0);
         Ok(())
@@ -123,7 +128,10 @@ mod secrets {
 #[cfg(not(windows))]
 mod secrets {
     pub fn set(_provider: &str, _secret: &str) -> Result<(), String> {
-        Err("API keys are stored in Windows Credential Manager; unavailable on this platform".into())
+        Err(
+            "API keys are stored in Windows Credential Manager; unavailable on this platform"
+                .into(),
+        )
     }
     pub fn get(_provider: &str) -> Result<Option<String>, String> {
         Ok(None)
@@ -135,6 +143,7 @@ mod secrets {
 
 #[cfg(windows)]
 mod windows_sys_shim {
+    #![allow(clippy::upper_case_acronyms)]
     use std::ffi::c_void;
     pub const CRED_TYPE_GENERIC: u32 = 1;
     pub const CRED_PERSIST_LOCAL_MACHINE: u32 = 2;
@@ -168,12 +177,8 @@ mod windows_sys_shim {
     #[link(name = "advapi32")]
     extern "system" {
         pub fn CredWriteW(cred: *const CREDENTIALW, flags: u32) -> i32;
-        pub fn CredReadW(
-            target: *const u16,
-            kind: u32,
-            flags: u32,
-            cred: *mut PCREDENTIALW,
-        ) -> i32;
+        pub fn CredReadW(target: *const u16, kind: u32, flags: u32, cred: *mut PCREDENTIALW)
+            -> i32;
         pub fn CredDeleteW(target: *const u16, kind: u32, flags: u32) -> i32;
         pub fn CredFree(buffer: *mut c_void);
     }
@@ -191,7 +196,9 @@ pub fn set_provider_key(provider: String, key: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn has_provider_key(provider: String) -> Result<bool, String> {
-    Ok(secrets::get(&provider)?.map(|k| !k.is_empty()).unwrap_or(false))
+    Ok(secrets::get(&provider)?
+        .map(|k| !k.is_empty())
+        .unwrap_or(false))
 }
 
 #[tauri::command]
@@ -255,13 +262,28 @@ fn set_launch_at_login(enabled: bool) -> Result<(), String> {
     const HKEY_CURRENT_USER: isize = -2147483647; // 0x80000001 as signed
     const KEY_SET_VALUE: u32 = 0x0002;
     const REG_SZ: u32 = 1;
-    let wide = |s: &str| -> Vec<u16> { std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect() };
+    let wide = |s: &str| -> Vec<u16> {
+        std::ffi::OsStr::new(s)
+            .encode_wide()
+            .chain(Some(0))
+            .collect()
+    };
     let subkey = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     let name = wide("Windfall");
     let mut key: isize = 0;
-    let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_SET_VALUE, &mut key) };
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            KEY_SET_VALUE,
+            &mut key,
+        )
+    };
     if status != 0 {
-        return Err(format!("could not open startup registry key (code {status})"));
+        return Err(format!(
+            "could not open startup registry key (code {status})"
+        ));
     }
     let result = if enabled {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -354,7 +376,11 @@ fn call_provider(
         api_key: key,
         system: SYSTEM_PROMPT.into(),
         user,
-        image_base64: if dry_run { None } else { screen.screenshot_base64.clone() },
+        image_base64: if dry_run {
+            None
+        } else {
+            screen.screenshot_base64.clone()
+        },
         base_url: None,
     };
     let http = build_http_request(&request)?;
@@ -406,7 +432,8 @@ pub async fn plan_next(
 pub fn perform_action(app: tauri::AppHandle, action: Action) -> Result<(), String> {
     let screen = capture_screen()?;
     let settings = get_settings(app);
-    let hazard = windfall_core::policy::assess(&screen.visible_text, &action, settings.allow_hazardous);
+    let hazard =
+        windfall_core::policy::assess(&screen.visible_text, &action, settings.allow_hazardous);
     if let windfall_core::policy::Hazard::NeedsConfirmation(reason) = hazard {
         return Err(reason);
     }
@@ -421,7 +448,9 @@ pub async fn run_agent(
 ) -> Result<AgentReport, String> {
     let settings = get_settings(app.clone()).normalized()?;
     if settings.pause_on_battery && on_battery() {
-        return Err("paused on battery: plug in or turn off \"Pause on battery\" in settings".into());
+        return Err(
+            "paused on battery: plug in or turn off \"Pause on battery\" in settings".into(),
+        );
     }
     crate::STOP_REQUESTED.store(false, Ordering::SeqCst);
     let mut guard = LoopGuard::new(settings.max_steps);
@@ -449,7 +478,12 @@ pub async fn run_agent(
         if cancelled {
             release_input();
         }
-        let decision = guard.decide(action.clone(), &screen.visible_text, settings.allow_hazardous, cancelled);
+        let decision = guard.decide(
+            action.clone(),
+            &screen.visible_text,
+            settings.allow_hazardous,
+            cancelled,
+        );
         match decision {
             Decision::Act(next) => {
                 step += 1;
@@ -542,7 +576,10 @@ pub fn test_provider(
     )?;
     let preview: String = reply.chars().take(120).collect();
     tested.0.store(true, Ordering::SeqCst);
-    Ok(format!("Provider replied: {preview} ({} {})", settings.provider, settings.model))
+    Ok(format!(
+        "Provider replied: {preview} ({} {})",
+        settings.provider, settings.model
+    ))
 }
 
 #[tauri::command]
@@ -669,6 +706,7 @@ fn microphone_available() -> bool {
 
 #[cfg(windows)]
 mod win {
+    #![allow(clippy::upper_case_acronyms)]
     use super::*;
     use base64::Engine as _;
     use std::ffi::c_void;
@@ -723,7 +761,12 @@ mod win {
     #[link(name = "kernel32")]
     extern "system" {
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
-        fn QueryFullProcessImageNameW(handle: isize, flags: u32, buf: *mut u16, size: *mut u32) -> i32;
+        fn QueryFullProcessImageNameW(
+            handle: isize,
+            flags: u32,
+            buf: *mut u16,
+            size: *mut u32,
+        ) -> i32;
         fn CloseHandle(handle: isize) -> i32;
     }
 
@@ -820,7 +863,9 @@ mod win {
                 return Err("could not allocate screenshot buffer".into());
             }
             let old = SelectObject(mem_dc, bitmap);
-            let copied = BitBlt(mem_dc, 0, 0, width, height, screen_dc, origin_x, origin_y, SRCCOPY);
+            let copied = BitBlt(
+                mem_dc, 0, 0, width, height, screen_dc, origin_x, origin_y, SRCCOPY,
+            );
             let pixel_count = (width as usize) * (height as usize);
             let bgra = std::slice::from_raw_parts(bits as *const u8, pixel_count * 4);
             let mut rgba = Vec::with_capacity(pixel_count * 4);
@@ -933,7 +978,14 @@ mod win {
         let input = INPUT {
             r#type: 0,
             u: INPUT_UNION {
-                mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: data, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+                mi: MOUSEINPUT {
+                    dx: 0,
+                    dy: 0,
+                    mouseData: data,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
             },
         };
         unsafe {
@@ -945,7 +997,13 @@ mod win {
         let input = INPUT {
             r#type: 1,
             u: INPUT_UNION {
-                ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    wScan: scan,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
             },
         };
         unsafe {
@@ -972,7 +1030,10 @@ mod win {
     }
 
     pub fn release_held_keys() {
-        let codes = HELD_KEYS.lock().map(|mut held| std::mem::take(&mut *held)).unwrap_or_default();
+        let codes = HELD_KEYS
+            .lock()
+            .map(|mut held| std::mem::take(&mut *held))
+            .unwrap_or_default();
         for code in codes.into_iter().rev() {
             send_key(code as u16, 0, KEYEVENTF_KEYUP);
         }
@@ -1046,10 +1107,10 @@ mod win {
                 }
                 Action::Scroll { dx, dy } => {
                     if *dy != 0 {
-                        send_mouse(MOUSEEVENTF_WHEEL, *dy as i32 as u32);
+                        send_mouse(MOUSEEVENTF_WHEEL, *dy as u32);
                     }
                     if *dx != 0 {
-                        send_mouse(MOUSEEVENTF_HWHEEL, *dx as i32 as u32);
+                        send_mouse(MOUSEEVENTF_HWHEEL, *dx as u32);
                     }
                 }
                 Action::FocusWindow { title } => {

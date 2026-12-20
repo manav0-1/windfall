@@ -3,9 +3,12 @@
 
 #[cfg(windows)]
 mod imp {
+    #![allow(clippy::upper_case_acronyms)]
     use std::ffi::c_void;
     use std::ptr;
-    use windfall_core::display::{DisplayLayout, DisplayProbe, Monitor as DisplayMonitor, Rect as DisplayRect};
+    use windfall_core::display::{
+        DisplayLayout, DisplayProbe, Monitor as DisplayMonitor, Rect as DisplayRect,
+    };
 
     #[repr(C)]
     struct GUID {
@@ -151,7 +154,8 @@ mod imp {
 
     #[link(name = "shcore")]
     extern "system" {
-        fn GetDpiForMonitor(monitor: isize, dpi_type: i32, dpi_x: *mut u32, dpi_y: *mut u32) -> i32;
+        fn GetDpiForMonitor(monitor: isize, dpi_type: i32, dpi_x: *mut u32, dpi_y: *mut u32)
+            -> i32;
         fn GetProcessDpiAwareness(process: isize, awareness: *mut i32) -> i32;
     }
 
@@ -163,12 +167,27 @@ mod imp {
     const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
     const MONITORINFOF_PRIMARY: u32 = 1;
 
-    extern "system" fn collect_monitor(hmon: isize, _hdc: isize, _clip: *mut RECT, data: isize) -> i32 {
+    extern "system" fn collect_monitor(
+        hmon: isize,
+        _hdc: isize,
+        _clip: *mut RECT,
+        data: isize,
+    ) -> i32 {
         let monitors = unsafe { &mut *(data as *mut Vec<DisplayMonitor>) };
         let mut info = MONITORINFOEXW {
             cbSize: std::mem::size_of::<MONITORINFOEXW>() as u32,
-            rcMonitor: RECT { left: 0, top: 0, right: 0, bottom: 0 },
-            rcWork: RECT { left: 0, top: 0, right: 0, bottom: 0 },
+            rcMonitor: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            rcWork: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
             dwFlags: 0,
             szDevice: [0; 32],
         };
@@ -238,7 +257,12 @@ mod imp {
     pub fn display_probe() -> Option<DisplayProbe> {
         let mut monitors: Vec<DisplayMonitor> = Vec::new();
         unsafe {
-            EnumDisplayMonitors(0, ptr::null(), collect_monitor, &mut monitors as *mut _ as isize);
+            EnumDisplayMonitors(
+                0,
+                ptr::null(),
+                collect_monitor,
+                &mut monitors as *mut _ as isize,
+            );
         }
         let layout = DisplayLayout::from_monitors(monitors).ok()?;
         let os_build = reg_sz(
@@ -248,15 +272,28 @@ mod imp {
         )
         .and_then(|v| v.trim().parse::<u32>().ok())
         .unwrap_or(0);
-        Some(DisplayProbe { os_build, dpi_awareness: dpi_awareness_label(), layout })
+        Some(DisplayProbe {
+            os_build,
+            dpi_awareness: dpi_awareness_label(),
+            layout,
+        })
     }
 
     pub fn webview2_available() -> bool {
         let key = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
         let paths = [
-            (HKEY_LOCAL_MACHINE, format!("SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{key}")),
-            (HKEY_LOCAL_MACHINE, format!("SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\{key}")),
-            (HKEY_CURRENT_USER, format!("Software\\Microsoft\\EdgeUpdate\\Clients\\{key}")),
+            (
+                HKEY_LOCAL_MACHINE,
+                format!("SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{key}"),
+            ),
+            (
+                HKEY_LOCAL_MACHINE,
+                format!("SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\{key}"),
+            ),
+            (
+                HKEY_CURRENT_USER,
+                format!("Software\\Microsoft\\EdgeUpdate\\Clients\\{key}"),
+            ),
         ];
         paths.iter().any(|(root, subkey)| {
             reg_sz(*root, subkey, "pv")
@@ -319,9 +356,19 @@ mod imp {
 
     unsafe fn element_rect(el: *mut c_void) -> RECT {
         let get: extern "system" fn(*mut c_void, *mut RECT) -> i32 = vtable_fn(el, 43);
-        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
         if get(el, &mut rect) != 0 {
-            rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            rect = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
         }
         rect
     }
@@ -350,7 +397,8 @@ mod imp {
                 }
                 return None;
             }
-            let get_root: extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 = vtable_fn(uia, 14);
+            let get_root: extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
+                vtable_fn(uia, 14);
             let mut walker: *mut c_void = ptr::null_mut();
             let mut root: *mut c_void = ptr::null_mut();
             if get_root(uia, &mut walker) != 0 || walker.is_null() {
@@ -401,7 +449,13 @@ mod imp {
             sibling
         }
 
-        unsafe fn walk(&self, node: *mut c_void, depth: usize, out: &mut Vec<(String, String, RECT)>, limit: usize) {
+        unsafe fn walk(
+            &self,
+            node: *mut c_void,
+            depth: usize,
+            out: &mut Vec<(String, String, RECT)>,
+            limit: usize,
+        ) {
             if node.is_null() || out.len() >= limit || depth > 7 {
                 return;
             }

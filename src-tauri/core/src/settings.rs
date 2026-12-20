@@ -121,9 +121,15 @@ mod tests {
         .unwrap();
         assert_eq!(settings.model, "llama3.2-vision");
         assert_eq!(settings.max_steps, 50);
-        let bad = Settings { push_to_talk: "ctrl+alt+esc".into(), ..Default::default() };
+        let bad = Settings {
+            push_to_talk: "ctrl+alt+esc".into(),
+            ..Default::default()
+        };
         assert!(bad.normalized().is_err());
-        let unknown = Settings { provider: "mystery".into(), ..Default::default() };
+        let unknown = Settings {
+            provider: "mystery".into(),
+            ..Default::default()
+        };
         assert!(unknown.normalized().is_err());
     }
 
@@ -134,9 +140,15 @@ mod tests {
         assert!(is_reserved_shortcut("Alt+Tab"));
         assert!(is_reserved_shortcut("ctrl+shift+escape"));
         assert!(!is_reserved_shortcut("Ctrl+Space"));
-        let reserved = Settings { push_to_talk: "alt+f4".into(), ..Default::default() };
+        let reserved = Settings {
+            push_to_talk: "alt+f4".into(),
+            ..Default::default()
+        };
         assert!(reserved.normalized().is_err());
-        let free = Settings { push_to_talk: "Control+Space".into(), ..Default::default() };
+        let free = Settings {
+            push_to_talk: "Control+Space".into(),
+            ..Default::default()
+        };
         assert!(free.clone().normalized().is_ok());
         assert!(free.shortcut_conflict_free());
     }
