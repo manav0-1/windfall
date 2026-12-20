@@ -4,6 +4,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_window_state::StateFlags;
+use windfall_core::agent::RunControl;
 use windfall_core::readiness::{Readiness, PANIC_SHORTCUT};
 
 pub mod engine;
@@ -11,7 +12,7 @@ pub mod platform;
 pub mod recorder;
 pub mod updater;
 
-pub static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+static CONTROL: RunControl = RunControl::new();
 
 const EVENT_STOP: &str = "windfall://stop";
 const EVENT_MENU: &str = "windfall://menu";
@@ -57,14 +58,25 @@ fn hide_main(app: &AppHandle) {
     }
 }
 
-fn panic_stop(app: &AppHandle) {
-    STOP_REQUESTED.store(true, Ordering::SeqCst);
+#[tauri::command]
+fn stop_agent() {
+    CONTROL.stop();
     engine::release_input();
+}
+
+#[tauri::command]
+fn resume_agent() -> Result<(), String> {
+    CONTROL.resume()
+}
+
+fn panic_stop(app: &AppHandle) {
+    stop_agent();
     show_main(app);
     let _ = app.emit(EVENT_STOP, ());
 }
 
 fn quit_gracefully(app: &AppHandle) {
+    stop_agent();
     let _ = app.emit(EVENT_STOP, ());
     QUITTING.store(true, Ordering::SeqCst);
     app.exit(0);
@@ -194,6 +206,8 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             get_readiness,
+            stop_agent,
+            resume_agent,
             engine::set_provider_key,
             engine::has_provider_key,
             engine::clear_provider_key,
@@ -212,7 +226,6 @@ pub fn run() {
             updater::download_update,
             updater::install_update,
             updater::get_rollback,
-            updater::save_rollback_point,
             updater::run_rollback
         ])
         .setup(|app| {

@@ -1,5 +1,6 @@
 use crate::action::Action;
 use crate::policy::{assess, Hazard};
+use std::sync::atomic::{AtomicU8, Ordering};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +100,61 @@ impl LoopGuard {
         self.steps += 1;
         Decision::Act(action)
     }
+}
+
+// Hold a permit across provider awaits so resuming cannot revive an old task.
+#[derive(Default)]
+pub struct RunControl(AtomicU8);
+
+const ACTIVE: u8 = 1;
+const STOPPED: u8 = 2;
+
+pub struct RunPermit<'a>(&'a AtomicU8);
+
+impl RunControl {
+    pub const fn new() -> Self { Self(AtomicU8::new(0)) }
+    pub fn begin(&self) -> Result<RunPermit<'_>, String> {
+        self.0.compare_exchange(0, ACTIVE, Ordering::SeqCst, Ordering::SeqCst)
+            .map(|_| RunPermit(&self.0))
+            .map_err(|_| "The operator is stopped or already running.".into())
+    }
+
+    pub fn stop(&self) {
+        self.0.fetch_or(STOPPED, Ordering::SeqCst);
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.0.load(Ordering::SeqCst) & STOPPED != 0
+    }
+
+    pub fn resume(&self) -> Result<(), String> {
+        match self.0.compare_exchange(STOPPED, 0, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) | Err(0) => Ok(()),
+            Err(_) => Err("Wait for the previous task to finish stopping, then resume.".into()),
+        }
+    }
+}
+
+impl Drop for RunPermit<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_and(!ACTIVE, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn stop_survives_pending_work_and_requires_explicit_resume() {
+    let control = RunControl::default();
+    let task = control.begin().unwrap();
+    assert!(control.begin().is_err());
+    control.stop();
+    assert!(control.resume().is_err());
+    assert!(control.stopped());
+    drop(task);
+    assert!(control.begin().is_err());
+    control.resume().unwrap();
+    assert!(control.begin().is_ok());
+    control.stop();
+    assert!(control.begin().is_err());
 }
 
 #[cfg(test)]

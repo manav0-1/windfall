@@ -5,7 +5,7 @@
 
 use tauri::Manager;
 use windfall_core::update::{
-    check, installer_file_name, parse_feed, record_update, rollback_installer, verify_download,
+    check, installer_file_name, parse_feed, record_update, require_upgrade, verify_download,
     verify_manifest, verify_rollback_installer, ReleaseManifest, RollbackRecord, UpdateCheck,
 };
 
@@ -115,7 +115,7 @@ pub fn check_update(
 #[tauri::command]
 pub fn download_update(app: tauri::AppHandle, manifest: ReleaseManifest) -> Result<String, String> {
     let pubkey = pinned_pubkey()?;
-    check(&manifest.version, &manifest)?;
+    require_upgrade(&app.package_info().version.to_string(), &manifest)?;
     verify_manifest(&manifest, &pubkey)?;
     let bytes = http_get(&manifest.url)?;
     verify_download(&manifest, &bytes, &pubkey)?;
@@ -171,7 +171,7 @@ pub fn install_update(
     installer_path: String,
 ) -> Result<(), String> {
     let pubkey = pinned_pubkey()?;
-    check(&manifest.version, &manifest)?;
+    require_upgrade(&app.package_info().version.to_string(), &manifest)?;
     let dir = updates_dir(&app)?;
     let dir_canon = dir.canonicalize().map_err(|e| e.to_string())?;
     let file = std::path::Path::new(&installer_path);
@@ -225,7 +225,12 @@ fn schedule_exit(app: tauri::AppHandle) {
 #[tauri::command]
 pub fn get_rollback(app: tauri::AppHandle) -> Option<RollbackRecord> {
     let raw = std::fs::read_to_string(state_path(&app).ok()?).ok()?;
-    serde_json::from_str(&raw).ok()
+    let record: RollbackRecord = serde_json::from_str(&raw).ok()?;
+    if record.current_version != app.package_info().version.to_string() {
+        return None;
+    }
+    windfall_core::update::rollback_installer(&record).ok()?;
+    Some(record)
 }
 
 fn save_rollback_point_inner(
@@ -249,28 +254,6 @@ fn save_rollback_point_inner(
 }
 
 #[tauri::command]
-pub fn save_rollback_point(
-    app: tauri::AppHandle,
-    previous_installer: String,
-    next_version: String,
-) -> Result<RollbackRecord, String> {
-    let pubkey = pinned_pubkey()?;
-    let dir = updates_dir(&app)?;
-    let dir_canon = dir.canonicalize().map_err(|e| e.to_string())?;
-    let previous_manifest = verified_updates_installer(
-        &dir_canon,
-        std::path::Path::new(&previous_installer),
-        &pubkey,
-    )?;
-    save_rollback_point_inner(
-        &app,
-        previous_installer,
-        next_version,
-        Some(previous_manifest),
-    )
-}
-
-#[tauri::command]
 pub fn run_rollback(app: tauri::AppHandle, installer_path: String) -> Result<String, String> {
     let pubkey = pinned_pubkey()?;
     let record = match get_rollback(app.clone()) {
@@ -278,7 +261,6 @@ pub fn run_rollback(app: tauri::AppHandle, installer_path: String) -> Result<Str
         _ => return Err("that installer is not the recorded rollback point".into()),
     };
     let path = verify_rollback_installer(&record, &pubkey)?;
-    let _ = rollback_installer(&record)?;
     #[cfg(windows)]
     {
         std::process::Command::new(&path)

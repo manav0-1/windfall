@@ -7,6 +7,8 @@ const bridgeMocks = vi.hoisted(() => ({
   bridgeMode: vi.fn(),
   getReadiness: vi.fn(),
   onStop: vi.fn(),
+  stopAgent: vi.fn().mockResolvedValue(undefined),
+  resumeAgent: vi.fn().mockResolvedValue(undefined),
   onMenuAction: vi.fn(),
 }));
 
@@ -147,16 +149,25 @@ describe("Windfall console", () => {
   it("stops from the button and from two quick Escape presses, then resumes", async () => {
     const user = await renderConsole();
 
+    const goal = screen.getByLabelText(/What should Windfall do/i);
+    await user.type(goal, "open notepad");
+    const run = screen.getByRole("button", { name: "Run task" });
+    expect(run).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Stop everything" }));
+    expect(bridgeMocks.stopAgent).toHaveBeenCalledOnce();
+    expect(run).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("Stop received. Auto-act is parked.");
 
     await user.click(screen.getByRole("button", { name: "Resume console" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    expect(bridgeMocks.resumeAgent).toHaveBeenCalledOnce();
+    expect(run).toBeEnabled();
+    fireEvent.keyDown(goal, { key: "Escape" });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(goal, { key: "Escape" });
+    expect(bridgeMocks.stopAgent).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("alert")).toHaveTextContent("Stop received. Auto-act is parked.");
   });
 
@@ -173,10 +184,11 @@ describe("Windfall console", () => {
     act(() => menuHandler?.("stop"));
     expect(screen.getByRole("alert")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Resume console" }));
+    await userEvent.click(screen.getByRole("button", { name: "Resume console" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     act(() => stopHandler?.());
+    expect(bridgeMocks.stopAgent).toHaveBeenCalledOnce();
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 });

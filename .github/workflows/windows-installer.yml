@@ -45,16 +45,17 @@ jobs:
       - name: Test the console and Rust core
         run: |
           npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --manifest-path src-tauri/Cargo.toml -p windfall-core
 
       - name: Validate signing credentials
         id: channel
         shell: pwsh
         env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS_CERTIFICATE: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           UPDATER_PUBKEY: ${{ vars.WINDFALL_UPDATER_PUBKEY || secrets.WINDFALL_UPDATER_PUBKEY }}
         run: |
           $isRelease = $env:GITHUB_REF -like 'refs/tags/v*'
@@ -75,8 +76,8 @@ jobs:
             $artifact = 'signed'
             $reason = 'All signing credentials are configured.'
           } else {
-            $updater = if ($env:TAURI_SIGNING_PRIVATE_KEY -and $env:UPDATER_PUBKEY) { 'true' } else { 'false' }
-            $signed = if ($env:WINDOWS_CERTIFICATE -and $env:WINDOWS_CERTIFICATE_PASSWORD) { 'true' } else { 'false' }
+            $updater = 'false'
+            $signed = 'false'
             $channel = 'unsigned-test-build'
             $artifact = 'unsigned-test'
             $reason = 'Not a release tag: test build, signed=' + $signed + ', updaterSigned=' + $updater + '. Not for release.'
@@ -106,8 +107,8 @@ jobs:
         if: env.WF_SIGN_INSTALLER == 'true'
         shell: pwsh
         env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CERTIFICATE: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
         run: |
           $bytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
           $p12 = Join-Path $env:RUNNER_TEMP "windfall-signing.p12"
@@ -120,8 +121,8 @@ jobs:
       - name: Build the Tauri app and Windows installers
         shell: pwsh
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           WINDFALL_UPDATER_PUBKEY: ${{ vars.WINDFALL_UPDATER_PUBKEY || secrets.WINDFALL_UPDATER_PUBKEY }}
           VITE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/windfall-update.json
         run: |
@@ -131,7 +132,11 @@ jobs:
           if ($windows.Count -gt 0) { $bundle.windows = $windows }
           if ($env:WF_SIGN_UPDATER -eq 'true') { $bundle.createUpdaterArtifacts = $true }
           if ($bundle.Count -gt 0) {
-            @{ bundle = $bundle } | ConvertTo-Json -Depth 8 | Set-Content signing-config.json
+            $config = @{ bundle = $bundle }
+            if ($env:WF_SIGN_UPDATER -eq 'true') {
+              $config.plugins = @{ updater = @{ pubkey = $env:WINDFALL_UPDATER_PUBKEY.Trim() } }
+            }
+            $config | ConvertTo-Json -Depth 8 | Set-Content signing-config.json
             npm run tauri build -- --config signing-config.json
           } else {
             npm run tauri build
@@ -189,28 +194,15 @@ jobs:
       - name: Write and validate the update feed
         shell: pwsh
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           WINDFALL_UPDATER_PUBKEY: ${{ vars.WINDFALL_UPDATER_PUBKEY || secrets.WINDFALL_UPDATER_PUBKEY }}
         run: |
-          function Get-MinisignText([string]$path) {
-            return [IO.File]::ReadAllText($path).Trim() + "`n"
-          }
-          function Get-SignatureKeyId([string]$text) {
-            $line = ($text -split "`r?`n" | Where-Object { $_.Trim() -ne '' -and -not $_.StartsWith('untrusted comment:') -and -not $_.StartsWith('trusted comment:') } | Select-Object -First 1)
-            $bytes = [Convert]::FromBase64String($line.Trim())
-            if ($bytes.Length -lt 10) { throw "signature is too short" }
-            return (($bytes[2..9] | ForEach-Object { $_.ToString('x2') }) -join '')
-          }
-          function Get-PubkeyKeyId([string]$text) {
-            $bytes = [Convert]::FromBase64String($text.Trim())
-            if ($bytes.Length -lt 10) { throw "public key is too short" }
-            return (($bytes[2..9] | ForEach-Object { $_.ToString('x2') }) -join '')
-          }
           $isRelease = $env:WF_IS_RELEASE -eq 'true'
           $updaterSigned = $env:WF_SIGN_UPDATER -eq 'true'
           $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           $version = $conf.version
+          if ($isRelease -and $env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag must match the application version.' }
           $exe = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
           $tag = if ($env:GITHUB_REF.StartsWith("refs/tags/")) { $env:GITHUB_REF.Substring(10) } else { "v$version" }
@@ -221,19 +213,12 @@ jobs:
             if (-not $env:WINDFALL_UPDATER_PUBKEY) { Write-Error "WINDFALL_UPDATER_PUBKEY is not configured."; exit 1 }
             $sigPath = "$($exe.FullName).sig"
             if (-not (Test-Path $sigPath)) { Write-Error "Tauri did not produce the updater signature $sigPath."; exit 1 }
-            $signature = Get-MinisignText $sigPath
+            $signature = [IO.File]::ReadAllText($sigPath).Trim()
             $meta = "windfall-update-v1`nversion=$version`nurl=$url`nsha256=$hash`nsize=$($exe.Length)`n"
             [IO.File]::WriteAllText((Join-Path (Get-Location) 'windfall-update.meta'), $meta, (New-Object System.Text.UTF8Encoding($false)))
             npx tauri signer sign windfall-update.meta
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path 'windfall-update.meta.sig')) { Write-Error "Could not sign the update manifest metadata."; exit 1 }
-            $metadataSignature = Get-MinisignText 'windfall-update.meta.sig'
-            $pubId = Get-PubkeyKeyId $env:WINDFALL_UPDATER_PUBKEY
-            $installerId = Get-SignatureKeyId $signature
-            $metaId = Get-SignatureKeyId $metadataSignature
-            if ($installerId -ne $pubId -or $metaId -ne $pubId) {
-              Write-Error "The pinned updater public key does not match the signing key that signed the installer or metadata."
-              exit 1
-            }
+            $metadataSignature = [IO.File]::ReadAllText((Resolve-Path 'windfall-update.meta.sig').Path).Trim()
           }
           $feed = [ordered]@{
             version = $version
@@ -267,6 +252,8 @@ jobs:
             $canonical = "windfall-update-v1`nversion=$($written.version)`nurl=$($written.url)`nsha256=$($written.sha256)`nsize=$($written.size)`n"
             $expected = [IO.File]::ReadAllText((Join-Path (Get-Location) 'windfall-update.meta'))
             if ($canonical -ne $expected) { Write-Error "Signed metadata does not match the published feed."; exit 1 }
+            cargo run --locked --manifest-path src-tauri/core/Cargo.toml --example verify_feed -- $exe.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Windfall rejected the signed update.' }
           } else {
             Write-Warning "Unsigned test build: the update feed has no signatures and the updater will reject it."
           }
@@ -312,4 +299,4 @@ jobs:
           $assets += @(Get-ChildItem src-tauri/target/release/bundle/msi/*.msi)
           $assets += @(Get-Item windfall-update.json, latest.json, installer-signatures.json, update-feed-check.json, windfall-smoke-report.json, windfall-smoke-report.md)
           $names = $assets | ForEach-Object { $_.FullName }
-          gh release create "${{ github.ref_name }}" @names --title "Windfall ${{ github.ref_name }}" --generate-notes
+          gh release create "$env:GITHUB_REF_NAME" @names --title "Windfall $env:GITHUB_REF_NAME" --generate-notes
