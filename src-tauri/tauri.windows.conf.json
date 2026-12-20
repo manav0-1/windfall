@@ -3,6 +3,7 @@
   "bundle": {
     "windows": {
       "digestAlgorithm": "sha256",
+      "tsp": true,
       "timestampUrl": "https://timestamp.digicert.com"
     }
   }

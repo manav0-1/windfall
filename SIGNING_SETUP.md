@@ -26,7 +26,57 @@ Test builds keep working without any credentials. They are labeled with
 an artifact name containing `unsigned-test`, and an update feed with empty
 signatures that the app's updater rejects.
 
-## Required credentials
+## Sign a standalone EXE for Windows testing
+
+Use this path when Windows blocks the unsigned app and you have a Microsoft
+Artifact Signing **Public Trust** profile. It signs only the standalone EXE.
+The ordinary NSIS/MSI test artifact remains unsigned. No GitHub release is created.
+A test profile or self-signed certificate cannot stand in for public trust.
+
+1. Complete [Microsoft identity validation and profile setup](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart).
+   Check eligibility and cost first. Keep the signing key in Azure.
+2. In GitHub, create the `windfall-signing` environment, restrict deployments
+   to the `main` branch, and configure a required reviewer before enabling signing.
+3. Follow the [action's OIDC guide](https://github.com/Azure/artifact-signing-action/blob/v2.0.0/docs/OIDC.md).
+   Give the Azure application only the **Artifact Signing Certificate Profile Signer**
+   role on the intended profile. Configure its federated credential for the GitHub
+   environment, using the exact subject shown by GitHub for this repository and
+   environment. Use the GitHub Actions issuer and Azure token exchange audience.
+4. Set these environment variables under GitHub Settings → Environments →
+   windfall-signing. Do not add a password or private key for this path.
+
+| Variable | Value |
+| --- | --- |
+| `AZURE_CLIENT_ID` | Federated app registration client ID |
+| `AZURE_TENANT_ID` | Directory ID |
+| `AZURE_SUBSCRIPTION_ID` | Subscription ID |
+| `SIGNING_ENDPOINT` | Regional HTTPS endpoint from the Azure signing account |
+| `SIGNING_ACCOUNT` | Signing account name |
+| `SIGNING_PROFILE` | Public Trust certificate profile name |
+| `SIGNING_PUBLISHER` | Exact expected Windows certificate subject, including CN and other attributes, from the approved profile |
+
+5. Open [Windows installer](https://github.com/manav0-1/windfall/actions/workflows/windows-installer.yml).
+   Select **Run workflow**, branch **main**, and enable **Sign and test standalone Windfall.exe**.
+   Review the commit before approving the signing job. Only that job requests
+   an OIDC token. It signs the executable from the same run after checking its hash.
+6. Wait for **test-signed-app** to pass. A fresh runner rechecks the signature
+   and launches the signed executable without access to the signing environment.
+   Download `windfall-portable-signed-<sha>` and extract it. On the target PC,
+   run the following from the repository root with the approved subject and path.
+
+```powershell
+$exe = 'C:\path\to\windfall.exe'
+$publisher = 'REPLACE WITH APPROVED CERTIFICATE SUBJECT'
+$verified = ./scripts/verify-windows-signature.ps1 -Path $exe -ExpectedPublisher $publisher
+if ($verified.status -eq 'Valid') {
+    ./scripts/smoke-windows.ps1 -Exe $exe
+}
+```
+
+Do not run the unsigned staging artifact. A valid signature does not override
+local application policies. A virtual runner cannot validate physical displays.
+
+## Tagged release credentials
 
 Add these under **Settings > Secrets and variables > Actions**:
 
@@ -56,7 +106,7 @@ Paste that as `WINDOWS_CERTIFICATE` and the PFX password as
 `WINDOWS_CERTIFICATE_PASSWORD`. The workflow imports the PFX into
 `Cert:\CurrentUser\My`, signs NSIS and MSI with SHA-256 and the timestamp server
 `https://timestamp.digicert.com` (`src-tauri/tauri.windows.conf.json`), then
-checks every installer with `Get-AuthenticodeSignature`: status must be `Valid`,
+checks the application and both installers with `Get-AuthenticodeSignature`: status must be `Valid`,
 the signer thumbprint must match the imported certificate, and a timestamp must
 be present.
 
@@ -112,12 +162,11 @@ updates ("this build has no trusted update signing key pinned").
 
 Missing signatures, an empty key, malformed signatures, a signature from
 another key, tampered installer bytes or tampered metadata are all rejected.
-Unsigned development/test installers remain installable manually for testing,
-but their update feed is rejected by the updater.
+Windows may block unsigned test builds. The updater rejects their feed.
 
 ## 4. What CI publishes
 
-On a signed build the workflow writes and validates:
+On a signed tag build the workflow writes and validates:
 
 - `windfall-update.json` — version, URL for the tagged/commit release, SHA-256,
   size, installer `signature`, and `metadataSignature` (signed by
@@ -129,7 +178,7 @@ On a signed build the workflow writes and validates:
   updater will trust the feed;
 - `windfall-smoke-report.json` / `.md` — display smoke report.
 
-On a tag push the release step refuses to run unless the build channel is a
+On a matching version tag push the release step refuses to run unless the build channel is a
 release and both installer and updater signing are true, then attaches the NSIS
 and MSI installers, `.exe.sig`, both feeds and the verification reports to a
 GitHub release.
