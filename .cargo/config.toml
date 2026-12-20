@@ -1,0 +1,2 @@
+[env]
+PKG_CONFIG_PATH = { value = "../sysroot-gtk/pkgconfig", relative = true, force = true }
