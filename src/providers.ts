@@ -61,10 +61,6 @@ export function isProviderId(value: unknown): value is ProviderId {
   return PROVIDERS.some((provider) => provider.id === value);
 }
 
-export function providerById(id: ProviderId): Provider {
-  return PROVIDERS.find((provider) => provider.id === id) ?? PROVIDERS[0];
-}
-
 export function readStoredProvider(storage: Pick<Storage, "getItem"> | undefined): ProviderId {
   try {
     const value = storage?.getItem(PROVIDER_STORAGE_KEY);

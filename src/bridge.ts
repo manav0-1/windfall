@@ -217,14 +217,6 @@ export async function getRollback(): Promise<RollbackRecord | null> {
   return invoke<RollbackRecord | null>("get_rollback");
 }
 
-export async function saveRollbackPoint(
-  previousInstaller: string,
-  nextVersion: string,
-): Promise<RollbackRecord> {
-  if (!hasTauri()) requireDesktop();
-  return invoke<RollbackRecord>("save_rollback_point", { previousInstaller, nextVersion });
-}
-
 export async function runRollback(installerPath: string): Promise<string> {
   if (!hasTauri()) requireDesktop();
   return invoke<string>("run_rollback", { installerPath });
