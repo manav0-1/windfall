@@ -621,7 +621,7 @@ foreach ($item in $manualItems) {
     $manualChecks += [pscustomobject]@{ id = $item.id; label = $item.label; status = $status; ok = ($status -eq "PASS"); note = $note }
 }
 
-$allItems = @($checks) + @($manualChecks)
+$allItems = @($checks.ToArray()) + @($manualChecks)
 $summary = [pscustomobject]@{
     PASS = @($allItems | Where-Object { $_.status -eq "PASS" }).Count
     FAIL = @($allItems | Where-Object { $_.status -eq "FAIL" }).Count
@@ -670,7 +670,7 @@ $report = [pscustomobject]@{
     capture = $capture
     captureError = $captureError
     app = $app
-    checks = $checks
+    checks = $checks.ToArray()
     manualChecks = $manualChecks
     passed = [bool]$passed
 }
