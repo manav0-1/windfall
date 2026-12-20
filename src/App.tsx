@@ -20,6 +20,8 @@ import {
   getReadiness,
   onMenuAction,
   onStop,
+  resumeAgent,
+  stopAgent,
   type BridgeMode,
   type MenuAction,
   type Readiness,
@@ -216,7 +218,9 @@ export default function App() {
   const [stoppedAt, setStoppedAt] = useState<number | null>(null);
 
   const checkInFlight = useRef(false);
-  const lastEscapeAt = useRef(0);
+  const lastEscapeAt = useRef(-Infinity);
+  const [stopError, setStopError] = useState("");
+  const stopSequence = useRef(0);
   const providerRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const runCheck = useCallback(async () => {
@@ -239,12 +243,32 @@ export default function App() {
     }
   }, []);
 
-  const stopNow = useCallback(() => {
+  const markStopped = useCallback(() => {
+    stopSequence.current++;
+    lastEscapeAt.current = -Infinity;
+    setStopError("");
     setStopped(true);
     setStoppedAt(Date.now());
   }, []);
 
-  const resume = useCallback(() => {
+  const stopNow = useCallback(() => {
+    markStopped();
+    const sequence = stopSequence.current;
+    void stopAgent().catch(() => {
+      if (sequence === stopSequence.current) setStopError("Stop unconfirmed. Press Ctrl+Alt+Esc immediately.");
+    });
+  }, [markStopped]);
+
+  const resume = useCallback(async () => {
+    const sequence = stopSequence.current;
+    try {
+      await resumeAgent();
+    } catch (error) {
+      if (sequence === stopSequence.current) setStopError(String(error));
+      return;
+    }
+    if (sequence !== stopSequence.current) return;
+    setStopError("");
     setStopped(false);
     setStoppedAt(null);
   }, []);
@@ -265,7 +289,7 @@ export default function App() {
         .catch(() => undefined);
     };
 
-    register(onStop(stopNow));
+    register(onStop(markStopped));
     register(
       onMenuAction((action: MenuAction) => {
         if (action === "check") void runCheck();
@@ -277,21 +301,13 @@ export default function App() {
       cancelled = true;
       offs.forEach((off) => off());
     };
-  }, [runCheck, stopNow]);
+  }, [runCheck, stopNow, markStopped]);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest("input, textarea, select, [contenteditable='true']")
-      ) {
-        return;
-      }
-
       const now = performance.now();
       if (now - lastEscapeAt.current <= DOUBLE_ESC_WINDOW_MS) {
-        lastEscapeAt.current = 0;
         stopNow();
       } else {
         lastEscapeAt.current = now;
@@ -356,11 +372,11 @@ export default function App() {
                 <Square size={16} fill="currentColor" />
               </span>
               <div className="halt-copy">
-                <strong>Stop received. Auto-act is parked.</strong>
+                <strong>{stopError || "Stop received. Auto-act is parked."}</strong>
                 <span>
-                  {stoppedAt
-                    ? `Halted at ${formatCheckedAt(stoppedAt)}. Nothing runs until you resume the console.`
-                    : "Nothing runs until you resume the console."}
+                  {stopError ? "" : stoppedAt
+                    ? `Halted at ${formatCheckedAt(stoppedAt)}. Resume to run a new task.`
+                    : "Resume to run a new task."}
                 </span>
               </div>
               <button type="button" className="btn-resume" onClick={resume}>
@@ -408,8 +424,7 @@ export default function App() {
               <p className="shell-note">
                 <ShieldCheck size={18} aria-hidden="true" />
                 <span>
-                  <strong>Shell build.</strong> The stop key and system check work today. Voice,
-                  screen reading and clicks are next.
+                  <strong>Dry run</strong> previews a proposed action before you let Windfall control your desktop.
                 </span>
               </p>
             </div>
@@ -478,7 +493,7 @@ export default function App() {
             </p>
           </section>
 
-          <Operator provider={provider} />
+          <Operator provider={provider} stopped={stopped} />
 
           <section className="runbook" aria-labelledby="runbook-title">
             <div className="runbook-copy">

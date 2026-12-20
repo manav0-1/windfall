@@ -227,6 +227,14 @@ export async function planNext(goal: string, dryRun: boolean, settings: Settings
   return invoke<PlanResult>("plan_next", { goal, dryRun, settings });
 }
 
+export async function stopAgent(): Promise<void> {
+  if (hasTauri()) await invoke<void>("stop_agent");
+}
+
+export async function resumeAgent(): Promise<void> {
+  if (hasTauri()) await invoke<void>("resume_agent");
+}
+
 export async function runAgent(goal: string): Promise<AgentReport> {
   if (!hasTauri()) requireDesktop();
   return invoke<AgentReport>("run_agent", { goal });

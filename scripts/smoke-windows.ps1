@@ -418,7 +418,7 @@ if ($capture) {
 Add-Check "virtual-desktop-capture" "Capture covers the whole virtual desktop at physical pixels" (Get-CheckStatus $captureOk) $captureDetail
 
 $app = $null
-$observedAwareness = $hostAwareness
+$observedAwareness = 'unknown'
 $process = $null
 $windowRect = $null
 $monitorDpiTests = @()
@@ -426,10 +426,24 @@ $uiBoundsTests = @()
 
 try {
     if (-not $SkipApp) {
-        $exeExists = Test-Path -LiteralPath $Exe
+        $exeExists = Test-Path -LiteralPath $Exe -PathType Leaf
         Add-Check "app-binary" "Windfall executable exists" (Get-CheckStatus $exeExists) $Exe
         if ($exeExists) {
-            $process = Start-Process -FilePath $Exe -PassThru
+            try {
+                $process = Start-Process -FilePath $Exe -PassThru -ErrorAction Stop
+            } catch {
+                # Keep the OS error in the report and still fail CI on a launch failure.
+                Add-Check "app-window" "Windfall launches and shows its window" "FAIL" $_.Exception.Message
+            }
+        } else {
+            Add-Check "app-window" "Windfall launches and shows its window" "NOT RUN" "Executable is missing"
+        }
+        if (-not $process) {
+            $app = [pscustomobject]@{ path = $Exe; started = $false; windowShown = $false }
+            foreach ($id in @("window-placement", "app-per-monitor-dpi", "app-ui-bounds")) {
+                Add-Check $id "Window check" "NOT RUN" "Windfall did not start"
+            }
+        } else {
             $hwnd = [IntPtr]::Zero
             $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
             while ((Get-Date) -lt $deadline) {
@@ -568,6 +582,8 @@ try {
 
 if ($SkipApp) {
     Add-Check "dpi-awareness" "Observed process is per-monitor DPI aware" "NOT RUN" "-SkipApp was passed"
+} elseif (-not $process) {
+    Add-Check "dpi-awareness" "Observed process is per-monitor DPI aware" "NOT RUN" "Windfall did not start"
 } else {
     Add-Check "dpi-awareness" "Observed process is per-monitor DPI aware" (Get-CheckStatus ($observedAwareness -eq "per-monitor-v2" -or $observedAwareness -eq "per-monitor")) $observedAwareness
 }
@@ -727,6 +743,7 @@ try {
     $markdown = Format-MarkdownReport $report
     [IO.File]::WriteAllText($MarkdownPath, $markdown + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 } catch {
+    $passed = $false
     Write-Host ("Could not write report: {0}" -f $_.Exception.Message)
 }
 

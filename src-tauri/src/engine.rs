@@ -430,6 +430,7 @@ pub async fn plan_next(
 
 #[tauri::command]
 pub fn perform_action(app: tauri::AppHandle, action: Action) -> Result<(), String> {
+    let _permit = crate::CONTROL.begin()?;
     let screen = capture_screen()?;
     let settings = get_settings(app);
     let hazard =
@@ -452,14 +453,14 @@ pub async fn run_agent(
             "paused on battery: plug in or turn off \"Pause on battery\" in settings".into(),
         );
     }
-    crate::STOP_REQUESTED.store(false, Ordering::SeqCst);
+    let _permit = crate::CONTROL.begin()?;
     let mut guard = LoopGuard::new(settings.max_steps);
     let mut journal = Journal::new();
     let mut steps = Vec::new();
     let mut step = 0usize;
     let (reason, message) = loop {
         let _ = &shortcut;
-        if crate::STOP_REQUESTED.load(Ordering::SeqCst) {
+        if crate::CONTROL.stopped() {
             release_input();
             break (StopReason::Cancelled, "Stopped by you.".to_string());
         }
@@ -474,7 +475,7 @@ pub async fn run_agent(
             .await
             .map_err(|e| e.to_string())??
         };
-        let cancelled = crate::STOP_REQUESTED.load(Ordering::SeqCst);
+        let cancelled = crate::CONTROL.stopped();
         if cancelled {
             release_input();
         }
@@ -1040,7 +1041,7 @@ mod win {
     }
 
     fn stopped() -> bool {
-        crate::STOP_REQUESTED.load(Ordering::SeqCst)
+        crate::CONTROL.stopped()
     }
 
     #[link(name = "winmm")]
@@ -1053,6 +1054,7 @@ mod win {
     }
 
     pub fn act(action: &Action) -> Result<(), String> {
+        if stopped() { return Err("stopped".into()); }
         unsafe {
             match action {
                 Action::Click { x, y, target } => {
@@ -1062,6 +1064,7 @@ mod win {
                             .unwrap_or((*x, *y)),
                         None => (*x, *y),
                     };
+                    if stopped() { return Err("stopped".into()); }
                     SetCursorPos(tx, ty);
                     send_mouse(MOUSEEVENTF_LEFTDOWN, 0);
                     send_mouse(MOUSEEVENTF_LEFTUP, 0);
@@ -1072,8 +1075,10 @@ mod win {
                             .unwrap_or((*x, *y)),
                         None => (*x, *y),
                     };
+                    if stopped() { return Err("stopped".into()); }
                     SetCursorPos(tx, ty);
                     for _ in 0..2 {
+                        if stopped() { return Err("stopped".into()); }
                         send_mouse(MOUSEEVENTF_LEFTDOWN, 0);
                         send_mouse(MOUSEEVENTF_LEFTUP, 0);
                     }

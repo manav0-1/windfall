@@ -1,3 +1,4 @@
+use base64::{engine::general_purpose::STANDARD, Engine};
 use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -67,6 +68,20 @@ pub fn check(current_version: &str, manifest: &ReleaseManifest) -> Result<Update
     }
 }
 
+/// Direct IPC calls must obey the same version policy as discovery.
+pub fn require_upgrade(current: &str, manifest: &ReleaseManifest) -> Result<(), String> {
+    match check(current, manifest)? {
+        UpdateCheck::Available(_) => Ok(()),
+        UpdateCheck::UpToDate => Err("Update must be newer than the running version.".into()),
+    }
+}
+
+// Tauri wraps the entire minisign text (including comments) in base64.
+fn tauri_text(encoded: &str) -> Result<String, String> {
+    let bytes = STANDARD.decode(encoded.trim()).map_err(|_| "invalid Tauri base64")?;
+    String::from_utf8(bytes).map_err(|_| "invalid Tauri signature text".into())
+}
+
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|b| format!("{b:02x}")).collect()
@@ -82,10 +97,16 @@ pub fn verify_signature(data: &[u8], signature: &str, pubkey_base64: &str) -> Re
     if signature.trim().is_empty() {
         return Err("update signature is missing".into());
     }
-    let public_key = PublicKey::from_base64(pubkey_text)
-        .map_err(|e| format!("trusted update signing key is invalid: {e}"))?;
-    let decoded =
-        Signature::decode(signature).map_err(|e| format!("update signature is malformed: {e}"))?;
+    let public_key = match PublicKey::from_base64(pubkey_text) {
+        Ok(key) => key,
+        Err(_) => PublicKey::decode(&tauri_text(pubkey_text)?)
+            .map_err(|e| format!("trusted update signing key is invalid: {e}"))?,
+    };
+    let decoded = match Signature::decode(signature) {
+        Ok(sig) => sig,
+        Err(_) => Signature::decode(&tauri_text(signature)?)
+            .map_err(|e| format!("update signature is malformed: {e}"))?,
+    };
     public_key
         .verify(data, &decoded, true)
         .map_err(|e| format!("update signature verification failed: {e}"))
@@ -218,17 +239,16 @@ pub fn verify_rollback_installer(
 }
 
 fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
-    let trimmed = text.trim().trim_start_matches('v');
-    let mut parts = trimmed.split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    let patch_text = parts.next()?;
-    let patch_num: String = patch_text
-        .chars()
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
-    let patch = patch_num.parse().ok()?;
-    Some((major, minor, patch))
+    let mut parts = text.strip_prefix('v').unwrap_or(text).split('.');
+    let mut component = || {
+        let part = parts.next()?;
+        if !part.bytes().all(|b| b.is_ascii_digit()) || (part.len() > 1 && part.starts_with('0')) {
+            return None;
+        }
+        part.parse::<u64>().ok()
+    };
+    let version = (component()?, component()?, component()?);
+    parts.next().is_none().then_some(version)
 }
 
 #[cfg(test)]
@@ -273,6 +293,29 @@ mod tests {
         );
         assert_eq!(check("0.2.0", &newer), Ok(UpdateCheck::UpToDate));
         assert_eq!(check("0.3.0", &newer), Ok(UpdateCheck::UpToDate));
+    }
+
+    #[test]
+    fn direct_updates_require_a_strictly_newer_stable_version() {
+        let m = valid_manifest();
+        assert!(require_upgrade("0.1.0", &m).is_ok());
+        assert!(require_upgrade("0.2.0", &m).is_err());
+        assert!(require_upgrade("0.3.0", &m).is_err());
+        for bad in ["0.3.0.exe", "0.3.0/other", "0.3.0-beta", "0.3.0.1"] {
+            assert!(require_upgrade("0.1.0", &manifest(bad, INSTALLER)).is_err());
+        }
+    }
+
+    #[test]
+    fn accepts_tauri_files_and_rejects_mismatched_keys() {
+        let public = STANDARD.encode(format!("untrusted comment: test\n{TEST_PUBKEY}\n"));
+        let mut m = valid_manifest();
+        m.signature = STANDARD.encode(INSTALLER_SIG_PREHASHED);
+        m.metadata_signature = STANDARD.encode(META_SIG);
+        verify_download(&m, INSTALLER, &public).unwrap();
+        assert!(verify_download(&m, INSTALLER, OTHER_PUBKEY).is_err());
+        m.signature = STANDARD.encode(META_SIG);
+        assert!(verify_download(&m, INSTALLER, &public).is_err());
     }
 
     #[test]

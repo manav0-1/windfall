@@ -44,7 +44,7 @@ function defaultSettingsFor(provider: ProviderId): Settings {
   };
 }
 
-export default function Operator({ provider }: { provider: ProviderId }) {
+export default function Operator({ provider, stopped = false }: { provider: ProviderId; stopped?: boolean }) {
   const [goal, setGoal] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [keyStatus, setKeyStatus] = useState<"unknown" | "saved" | "none">("unknown");
@@ -341,7 +341,7 @@ export default function Operator({ provider }: { provider: ProviderId }) {
         <button type="button" className="btn-secondary" onClick={() => void previewPlan()} disabled={!goal.trim() || busy !== "none"}>
           Dry run
         </button>
-        <button type="button" className="stop-button" onClick={() => void startAgent()} disabled={!goal.trim() || busy !== "none"}>
+        <button type="button" className="stop-button" onClick={() => void startAgent()} disabled={stopped || !goal.trim() || busy !== "none"}>
           Run task
         </button>
         <button
