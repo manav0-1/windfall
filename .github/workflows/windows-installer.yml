@@ -43,12 +43,12 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml -p windfall-core
 
       - name: Import code-signing certificate
-        if: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
+          if (-not $env:WINDOWS_CERTIFICATE) { Write-Host "No signing certificate configured; skipping."; exit 0 }
           $bytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
           $p12 = Join-Path $env:RUNNER_TEMP "windfall-signing.p12"
           [IO.File]::WriteAllBytes($p12, $bytes)
