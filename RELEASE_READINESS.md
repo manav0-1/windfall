@@ -16,7 +16,7 @@ its checks. Nothing in this table is reported as PASS unless it was run.
 | Tauri shell compile (`cargo check --offline` on Linux with GTK sysroot) | PASS | Finished `dev` profile |
 | Workflow YAML parse | PASS | `yaml.safe_load` accepted `.github/workflows/windows-installer.yml` |
 | Smoke script parse (`Parser::ParseFile` in PowerShell 7.7.1) | PASS | 4,681 tokens, 0 errors |
-| Windows build on `windows-latest` | PENDING | New commit pushed — see CI result below |
+| Windows build on `windows-latest` | PASS | Run 50652998861 on `83dced5`: tests, NSIS/MSI build, signature-verification step (unsigned path), display smoke test and update-feed check all succeeded; signing/publish steps skipped without secrets |
 | Windows compile of the new updater (cross-target locally) | NOT RUN | `x86_64-pc-windows-gnu` Rust target is not installed and `/opt/rustup` is read-only; CI `windows-latest` compiles it |
 | Authenticode signing of NSIS and MSI | BLOCKED | `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD` not configured in GitHub |
 | Signed updater feed (`windfall-update.json`, `latest.json`) | BLOCKED | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `WINDFALL_UPDATER_PUBKEY` not configured in GitHub |
@@ -25,7 +25,7 @@ its checks. Nothing in this table is reported as PASS unless it was run.
 | Physical display validation at 100% and 150% | BLOCKED | Needs a physical Windows 10/11 laptop; the `windows-latest` runner is a virtual display and reports `BLOCKED` for physical validation |
 | Multi-monitor mixed-DPI validation (`-MixedDpi`) | BLOCKED | Needs a physical Windows 10/11 laptop with 2+ extended displays |
 | Manual checklist M1-M17 | NOT RUN | Needs a real Windows 10/11 laptop |
-| GitHub Actions Windows workflow on the new commit | PENDING | Checked after push and recorded below |
+| GitHub Actions Windows workflow on the new commit | PASS | https://github.com/manav0-1/windfall/actions/runs/50652998861 — success on `83dced5` |
 
 ## What changed to resolve the issues
 
