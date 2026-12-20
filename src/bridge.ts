@@ -34,12 +34,15 @@ export interface ReleaseManifest {
   url: string;
   sha256: string;
   size: number;
+  signature: string;
+  metadataSignature: string;
 }
 
 export interface RollbackRecord {
   currentVersion: string;
   previousVersion: string;
   previousInstaller: string;
+  previousManifest?: ReleaseManifest | null;
 }
 
 function hasTauri(): boolean {
